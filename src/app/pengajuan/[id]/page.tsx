@@ -18,7 +18,7 @@ export default async function PengajuanDetailPage({ params }: { params: Promise<
 
   const detail = await svc.getPengajuanDetail(s.userId, id);
   if (!detail) notFound();
-  const { pengajuan: p, timeline, penyaluran, reversals } = detail;
+  const { pengajuan: p, timeline, penyaluran, reversals, dokumen, verifikasi } = detail;
 
   return (
     <ActorShell
@@ -42,7 +42,7 @@ export default async function PengajuanDetailPage({ params }: { params: Promise<
             <dl className="grid gap-4 text-sm sm:grid-cols-2">
               <div><dt className="eyebrow text-[#6C7378]">Nama Penerima</dt><dd className="mt-1 font-bold text-[#EDE7DC]">{p.nama}</dd></div>
               <div><dt className="eyebrow text-[#6C7378]">NIK (Tersamarkan)</dt><dd className="mt-1 font-mono text-[#9EA5A8]">{svc.viewNik(p)}</dd></div>
-              <div><dt className="eyebrow text-[#6C7378]">Wilayah Domisili</dt><dd className="mt-1 text-[#9EA5A8]">{p.kelurahan}, Kec. {p.kecamatan}</dd></div>
+              <div><dt className="eyebrow text-[#6C7378]">Wilayah Domisili</dt><dd className="mt-1 text-[#9EA5A8]">{p.kelurahan}, Kec. {p.kecamatan}, {p.kota_kab}, {p.provinsi}</dd></div>
               <div><dt className="eyebrow text-[#6C7378]">Program Bantuan</dt><dd className="mt-1 font-semibold text-[#EDE7DC]">{p.program}</dd></div>
               <div><dt className="eyebrow text-[#6C7378]">Nilai Diajukan</dt><dd className="num mt-1 font-semibold text-[#9EA5A8]">{rupiah(p.nilai_diajukan)}</dd></div>
               <div><dt className="eyebrow text-[#6C7378]">Nilai Disetujui</dt><dd className="num mt-1 text-base font-bold text-[#E8913C]">{rupiah(p.nilai_disetujui)}</dd></div>
@@ -78,6 +78,46 @@ export default async function PengajuanDetailPage({ params }: { params: Promise<
               ))}
             </ol>
           </Card>
+
+          <Card title="Riwayat Verifikasi Terstruktur" subtitle="Log keputusan verifikasi per tahap (Kecamatan & Kemensos)">
+            {verifikasi.length ? (
+              <ul className="space-y-2.5 text-xs">
+                {verifikasi.map((v) => (
+                  <li key={v.id} className="rounded border border-[rgba(237,231,220,0.13)] bg-[#0A0C0E] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className={`font-bold ${v.status === "REJECTED" ? "text-[#E8913C]" : "text-[#6dc4ce]"}`}>
+                        {v.tahap} · {v.status}
+                      </span>
+                      <span className="num text-[#6C7378]">{tgl(v.verified_at)}</span>
+                    </div>
+                    <p className="mt-1 text-[#EDE7DC]">{v.catatan ?? "Tanpa catatan tambahan."}</p>
+                    <p className="mt-1 text-[#9EA5A8]">Pemeriksa: {v.verifikator_nama}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-[#6C7378]">Belum ada catatan verifikasi pada berkas ini.</p>
+            )}
+          </Card>
+
+          <Card title="Dokumen Pendukung &amp; Integritas SHA-256" subtitle="Sidik jari kriptografi berkas lampiran (append-only)">
+            {dokumen.length ? (
+              <ul className="space-y-2.5 text-xs">
+                {dokumen.map((d) => (
+                  <li key={d.id} className="rounded border border-[rgba(237,231,220,0.13)] bg-[#0A0C0E] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#EDE7DC]">{d.jenis_dokumen} · <span className="font-mono font-normal text-[#9EA5A8]">{d.file_path}</span></span>
+                      <span className="num text-[#6C7378]">{d.mime_type} · {(Number(d.size_bytes) / 1024).toFixed(1)} KB</span>
+                    </div>
+                    <p className="mt-1 break-all font-mono text-[11px] text-[#E8913C]">SHA-256: {d.file_hash}</p>
+                    <p className="mt-0.5 text-[#6C7378]">Diunggah oleh {d.uploader_nama} · <span className="num">{tgl(d.uploaded_at)}</span></p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-[#6C7378]">Belum ada dokumen pendukung yang dilampirkan.</p>
+            )}
+          </Card>
         </div>
 
         <div className="space-y-6">
@@ -98,7 +138,9 @@ export default async function PengajuanDetailPage({ params }: { params: Promise<
                 <div><dt className="text-[#6C7378]">Nilai Disalurkan</dt><dd className="num font-bold text-[#EDE7DC]">{rupiah(penyaluran.nilai)}</dd></div>
                 <div><dt className="text-[#6C7378]">Metode</dt><dd className="text-[#9EA5A8]">{penyaluran.metode}</dd></div>
                 <div><dt className="text-[#6C7378]">Bendahara Pelaksana</dt><dd className="font-semibold text-[#EDE7DC]">{penyaluran.pelaksana}</dd></div>
+                <div><dt className="text-[#6C7378]">Tanggal SP2D</dt><dd className="num text-[#9EA5A8]">{tgl(penyaluran.tanggal_sp2d)}</dd></div>
                 <div><dt className="text-[#6C7378]">Waktu Penyaluran</dt><dd className="num text-[#9EA5A8]">{tgl(penyaluran.created_at)}</dd></div>
+                <div><dt className="text-[#6C7378]">Diterima Warga</dt><dd className="num text-[#6dc4ce]">{penyaluran.received_at ? tgl(penyaluran.received_at) : "Menunggu konfirmasi"}</dd></div>
               </dl>
             ) : (
               <p className="text-xs text-[#6C7378]">Belum ada catatan penyaluran SP2D.</p>

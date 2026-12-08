@@ -7,7 +7,7 @@ import { maskNik, nikDecrypt, nikEncrypt, nikHmac, validNik } from "./crypto";
 
 export type Pengajuan = {
   id: string; no_pengajuan: string; status: string; program: string; program_id: number;
-  kelurahan: string; kecamatan: string; nama: string; nik_enc: string; alasan: string;
+  kelurahan: string; kecamatan: string; kota_kab: string; provinsi: string; nama: string; nik_enc: string; alasan: string;
   nilai_diajukan: string; nilai_disetujui: string | null; batch_id: string | null;
   approved_by: string | null; co_approved_by: string | null;
   approver_nama: string | null; co_approver_nama: string | null; verifikator_nama: string | null;
@@ -25,7 +25,7 @@ export type PengajuanFilter = {
 
 const SELECT_PENGAJUAN = `
   SELECT p.id, p.no_pengajuan, p.status, pr.nama AS program, p.program_id,
-         k.nama AS kelurahan, kc.nama AS kecamatan,
+         k.nama AS kelurahan, kc.nama AS kecamatan, kk.nama AS kota_kab, pv.nama AS provinsi,
          w.nama, w.nik_enc, p.alasan, p.nilai_diajukan, p.nilai_disetujui, p.batch_id,
          p.approved_by, p.co_approved_by,
          ua.nama AS approver_nama, uca.nama AS co_approver_nama, uv.nama AS verifikator_nama,
@@ -35,6 +35,8 @@ const SELECT_PENGAJUAN = `
     JOIN program_bansos pr ON pr.id = p.program_id
     JOIN kelurahan k ON k.id = p.kelurahan_id
     JOIN kecamatan kc ON kc.id = k.kecamatan_id
+    JOIN kota_kab kk ON kk.id = kc.kota_kab_id
+    JOIN provinsi pv ON pv.id = kk.provinsi_id
     LEFT JOIN app_user ua ON ua.id = p.approved_by
     LEFT JOIN app_user uca ON uca.id = p.co_approved_by
     LEFT JOIN app_user uv ON uv.id = p.verified_by`;
@@ -97,15 +99,27 @@ export type PenyaluranRow = {
   nilai: string; metode: string; no_sp2d: string; pelaksana: string; created_at: Date;
 };
 
+export type DokumenRow = {
+  id: string; jenis_dokumen: string; file_path: string; file_hash: string;
+  mime_type: string; size_bytes: string; uploader_nama: string; uploaded_at: Date;
+};
+
+export type VerifikasiRow = {
+  id: string; tahap: string; status: string; catatan: string | null;
+  verified_at: Date; verifikator_nama: string;
+};
+
 export async function getPengajuanDetail(uid: string, id: string) {
   return withUser(uid, async (c) => {
     const row = (await c.query<Pengajuan>(`${SELECT_PENGAJUAN} WHERE p.id = $1`, [id])).rows[0] ?? null;
     if (!row) return null;
     const timeline = (await c.query<{ t: TimelineEvent[] }>("SELECT api_pengajuan_timeline($1) AS t", [id])).rows[0].t;
     const penyaluran = (await c.query<{
-      id: string; nilai: string; metode: string; no_sp2d: string; pelaksana: string; created_at: Date;
+      id: string; nilai: string; metode: string; no_sp2d: string; pelaksana: string;
+      tanggal_sp2d: Date; received_at: Date | null; created_at: Date;
     }>(
-      `SELECT py.id, py.nilai, py.metode, py.no_sp2d, u.nama AS pelaksana, py.created_at
+      `SELECT py.id, py.nilai, py.metode, py.no_sp2d, u.nama AS pelaksana,
+              py.tanggal_sp2d, py.received_at, py.created_at
          FROM penyaluran py JOIN app_user u ON u.id = py.executed_by
         WHERE py.pengajuan_id = $1`,
       [id],
@@ -117,7 +131,20 @@ export async function getPengajuanDetail(uid: string, id: string) {
         WHERE r.pengajuan_id = $1 ORDER BY r.created_at DESC`,
       [id],
     )).rows;
-    return { pengajuan: row, timeline, penyaluran, reversals };
+    const dokumen = (await c.query<DokumenRow>(
+      `SELECT d.id, d.jenis_dokumen, d.file_path, d.file_hash, d.mime_type, d.size_bytes,
+              u.nama AS uploader_nama, d.uploaded_at
+         FROM pengajuan_dokumen d JOIN app_user u ON u.id = d.uploaded_by
+        WHERE d.pengajuan_id = $1 ORDER BY d.uploaded_at ASC`,
+      [id],
+    )).rows;
+    const verifikasi = (await c.query<VerifikasiRow>(
+      `SELECT v.id, v.tahap, v.status, v.catatan, v.verified_at, u.nama AS verifikator_nama
+         FROM verifikasi v JOIN app_user u ON u.id = v.verified_by
+        WHERE v.pengajuan_id = $1 ORDER BY v.verified_at ASC`,
+      [id],
+    )).rows;
+    return { pengajuan: row, timeline, penyaluran, reversals, dokumen, verifikasi };
   });
 }
 

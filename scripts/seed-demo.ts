@@ -1,6 +1,7 @@
 // Mengisi akun demo + data contoh publik LEWAT ALUR NYATA (service -> trigger -> audit log),
 // sehingga audit trail & hash-chain terisi seperti operasi sungguhan.
 // Pemakaian: npm run db:seed   (setelah db:setup)
+import { createHash } from "node:crypto";
 import { Client } from "pg";
 import { loadEnv } from "./_env";
 
@@ -111,6 +112,21 @@ async function main() {
   await svc.salurkan(id.bendahara_kemensos, k6.id, "TRANSFER_BANK", "seed-" + k6.id);
   await svc.salurkan(id.bendahara_kemensos, k8.id, "TRANSFER_BANK", "seed-" + k8.id);
   await svc.konfirmasiDiterima(op.Klojen, k6.id);
+
+  // Contoh lampiran dokumen + SHA-256 (QC A3)
+  await withUser(op.Klojen, async (c) => {
+    await c.query(
+      `INSERT INTO pengajuan_dokumen(pengajuan_id, jenis_dokumen, file_path, file_hash, mime_type, size_bytes, uploaded_by)
+       VALUES ($1, 'KK', '/uploads/demo/kk-klojen.pdf', $2, 'application/pdf', 182044, $3),
+              ($1, 'SLIP', '/uploads/demo/slip-klojen.jpg', $4, 'image/jpeg', 94120, $3)`,
+      [
+        k6.id,
+        createHash("sha256").update("demo-kk-k6").digest("hex"),
+        op.Klojen,
+        createHash("sha256").update("demo-slip-k6").digest("hex"),
+      ],
+    );
+  });
 
   // ---- Lowokwaru ----
   await mk("Lowokwaru", "Dinoyo", "PKH", SA);
