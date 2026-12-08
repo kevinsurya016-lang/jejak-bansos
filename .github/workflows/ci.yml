@@ -1,0 +1,68 @@
+name: Jejak Bansos CI & Security QC
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  qc:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_admin_password_2026
+          POSTGRES_DB: postgres
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      ADMIN_DATABASE_URL: postgres://postgres:ci_admin_password_2026@localhost:5433/postgres
+      DB_NAME: jejak_bansos
+      JB_OWNER_PASSWORD: ci_owner_password_2026_strong
+      JB_APP_PASSWORD: ci_app_password_2026_strong
+      DATABASE_URL: postgres://jb_app:ci_app_password_2026_strong@localhost:5433/jejak_bansos
+      NIK_ENC_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      NIK_HMAC_KEY: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=
+      MFA_ENC_KEY: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=
+      COOKIE_SECURE: "false"
+      DEMO_MODE: "true"
+      DEMO_PASSWORD: "Demo@Bansos2026"
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint & Typecheck
+        run: |
+          npm run lint
+          npm run typecheck
+
+      - name: Unit tests (Vitest)
+        run: npm run test:unit
+
+      - name: DB setup, demo seed, & 60 DB abuse tests
+        run: |
+          RESET=1 npm run db:setup
+          npm run db:seed
+          npm run test:abuse
+
+      - name: Production build
+        run: npm run build
+
+      - name: Live HTTP E2E & security header tests
+        run: npm run test:e2e

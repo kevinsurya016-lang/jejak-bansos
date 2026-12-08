@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-change_me_local_admin}
+      POSTGRES_DB: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - jb_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://jb_app:${JB_APP_PASSWORD}@db:5432/${DB_NAME:-jejak_bansos}
+      NIK_ENC_KEY: ${NIK_ENC_KEY}
+      NIK_HMAC_KEY: ${NIK_HMAC_KEY}
+      MFA_ENC_KEY: ${MFA_ENC_KEY}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      NEXT_PUBLIC_ORG_NAME: ${NEXT_PUBLIC_ORG_NAME:-Dinas Sosial & Kominfo}
+      NEXT_PUBLIC_ORG_ADDRESS: ${NEXT_PUBLIC_ORG_ADDRESS:-Kota Malang, Jawa Timur}
+      NEXT_PUBLIC_DPO_EMAIL: ${NEXT_PUBLIC_DPO_EMAIL:-pdp@example.go.id}
+
+volumes:
+  jb_pgdata:
