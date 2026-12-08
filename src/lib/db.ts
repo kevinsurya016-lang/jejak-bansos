@@ -5,8 +5,8 @@ const g = globalThis as unknown as { __jbPool?: Pool };
 
 export function pool(): Pool {
   if (!g.__jbPool) {
-    const url = process.env.DATABASE_URL;
-    if (!url) throw new Error("DATABASE_URL belum di-set (lihat .env.example)");
+    const url = process.env.JB_APP_DATABASE_URL || process.env.DATABASE_URL;
+    if (!url) throw new Error("JB_APP_DATABASE_URL / DATABASE_URL belum di-set (lihat .env.example)");
     g.__jbPool = new Pool({ connectionString: url, max: 10 });
   }
   return g.__jbPool;
