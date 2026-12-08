@@ -31,20 +31,27 @@ async function main() {
     await admin.query(`CREATE DATABASE ${dbIdent} OWNER jb_owner`);
   } else {
     try { await admin.query("GRANT jb_owner TO CURRENT_USER"); } catch { /* superuser atau sudah anggota */ }
-    const adminDb = decodeURIComponent(new URL(ADMIN_URL).pathname.replace(/^\//, "")) || "postgres";
-    if (adminDb === DB) {
-      await admin.query("ALTER SCHEMA public OWNER TO jb_owner");
-    } else {
-      const dbAdminUrl = new URL(ADMIN_URL);
-      dbAdminUrl.pathname = `/${encodeURIComponent(DB)}`;
-      const dbAdmin = new Client({ connectionString: dbAdminUrl.toString() });
-      await dbAdmin.connect();
-      await dbAdmin.query("ALTER SCHEMA public OWNER TO jb_owner");
-      await dbAdmin.end();
-    }
   }
   await admin.query(`REVOKE ALL ON DATABASE ${dbIdent} FROM PUBLIC`);
   await admin.query(`GRANT CONNECT ON DATABASE ${dbIdent} TO jb_owner, jb_app`);
+
+  // Ekstensi pgcrypto/pg_trgm butuh hak superuser/neon_superuser; pasang via admin sebelum migrasi jb_owner.
+  const adminDb = decodeURIComponent(new URL(ADMIN_URL).pathname.replace(/^\//, "")) || "postgres";
+  const prepareDb = async (conn: Client) => {
+    await conn.query("CREATE EXTENSION IF NOT EXISTS pgcrypto");
+    await conn.query("CREATE EXTENSION IF NOT EXISTS pg_trgm");
+    if (exists.rowCount) await conn.query("ALTER SCHEMA public OWNER TO jb_owner");
+  };
+  if (adminDb === DB) {
+    await prepareDb(admin);
+  } else {
+    const dbAdminUrl = new URL(ADMIN_URL);
+    dbAdminUrl.pathname = `/${encodeURIComponent(DB)}`;
+    const dbAdmin = new Client({ connectionString: dbAdminUrl.toString() });
+    await dbAdmin.connect();
+    await prepareDb(dbAdmin);
+    await dbAdmin.end();
+  }
   await admin.end();
 
   const u = new URL(ADMIN_URL);

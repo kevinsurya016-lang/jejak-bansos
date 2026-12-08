@@ -3,8 +3,15 @@
 -- Dijalankan sebagai jb_owner di database jejak_bansos.
 -- =============================================================================
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;   -- digest/hmac/crypt/gen_random_bytes
-CREATE EXTENSION IF NOT EXISTS pg_trgm;    -- pencarian nama fuzzy
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pgcrypto') THEN
+    CREATE EXTENSION pgcrypto;   -- digest/hmac/crypt/gen_random_bytes
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN
+    CREATE EXTENSION pg_trgm;    -- pencarian nama fuzzy
+  END IF;
+END $$;
 
 -- Hardening skema: tidak ada yang boleh membuat objek di public selain owner,
 -- dan fungsi baru TIDAK otomatis bisa dieksekusi PUBLIC (default PostgreSQL).
