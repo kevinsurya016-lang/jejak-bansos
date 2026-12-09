@@ -29,11 +29,13 @@ export async function SiteHeader() {
             <HeaderNavLink href="/" exact>Beranda</HeaderNavLink>
             <HeaderNavLink href="/transparansi">Transparansi</HeaderNavLink>
             <HeaderNavLink href="/lacak">Lacak</HeaderNavLink>
-            {s && <HeaderNavLink href={ROLE_HOME[s.role] ?? "/"}>Dasbor</HeaderNavLink>}
-            {s && (
-              <HeaderNavLink href="/keamanan">
-                {s.mfaEnabled ? "Keamanan · MFA" : "Keamanan"}
-              </HeaderNavLink>
+            {s ? (
+              <HeaderNavLink href={ROLE_HOME[s.role] ?? "/"}>Dasbor</HeaderNavLink>
+            ) : (
+              <>
+                <HeaderNavLink href="/warga">Warga</HeaderNavLink>
+                <HeaderNavLink href="/pejabat">Pejabat</HeaderNavLink>
+              </>
             )}
           </div>
           {s ? (
@@ -46,7 +48,7 @@ export async function SiteHeader() {
               </form>
             </div>
           ) : (
-            <Link href="/login" className="btn py-1.5 text-[10.5px]">Masuk</Link>
+            <Link href="/admin-login" className="btn py-1.5 text-[10.5px]">Admin</Link>
           )}
         </nav>
       </div>
@@ -62,7 +64,7 @@ export async function PublicMobileDock() {
     { href: "/lacak", label: "Lacak" },
     s
       ? { href: ROLE_HOME[s.role] ?? "/", label: "Dasbor" }
-      : { href: "/login", label: "Masuk" },
+      : { href: "/warga", label: "Portal", shortLabel: "Masuk" },
   ];
   return <MobileDock items={items} />;
 }

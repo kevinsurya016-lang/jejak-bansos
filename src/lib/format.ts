@@ -25,7 +25,7 @@ export const STATUS_DESC: Record<string, string> = {
   VERIFIED: "Verifikator Kemensos telah menetapkan nilai bantuan; menunggu persetujuan Approver.",
   APPROVED: "Disetujui pejabat berwenang (dengan 4-mata bila melebihi ambang); menunggu penyaluran SP2D.",
   DISBURSED: "Dana telah disalurkan oleh Bendahara Kemensos dan memiliki nomor SP2D.",
-  RECEIVED: "Penerimaan bantuan oleh warga telah dikonfirmasi petugas kecamatan.",
+  RECEIVED: "Penerimaan bantuan telah dikonfirmasi beserta bukti terima yang valid.",
   REJECTED: "Pengajuan ditolak beserta catatan alasan yang tercatat pada jejak audit.",
   CANCELLED: "Pengajuan dibatalkan melalui prosedur reversal 2-approver yang tercatat.",
 };
@@ -50,8 +50,7 @@ export const ROLE_LABEL: Record<string, string> = {
   KEMOS_VERIFIKATOR: "Verifikator Kemensos",
   KEMOS_APPROVER: "Approver Kemensos",
   KEMOS_BENDAHARA: "Bendahara Kemensos",
-  KOMDIGI_AUDITOR: "Auditor Komdigi",
-  KOMDIGI_ADMIN: "Admin Komdigi",
+  KOMDIGI_ADMIN: "Admin Komdigi (God Mode)",
   SYSTEM: "Sistem",
 };
 
@@ -62,8 +61,7 @@ export const ROLE_HOME: Record<string, string> = {
   KEMOS_VERIFIKATOR: "/kemensos",
   KEMOS_APPROVER: "/kemensos",
   KEMOS_BENDAHARA: "/kemensos",
-  KOMDIGI_AUDITOR: "/komdigi",
-  KOMDIGI_ADMIN: "/komdigi",
+  KOMDIGI_ADMIN: "/admin",
 };
 
 /** Terjemahkan error DB ("KODE: pesan") menjadi pesan Bahasa Indonesia ramah pengguna. */
@@ -95,7 +93,14 @@ const ERR: Record<string, string> = {
   CONFIG_IMMUTABLE: "Konfigurasi sistem hanya dapat diubah lewat persetujuan 4-mata (2 Admin Komdigi).",
   KELURAHAN_MISMATCH: "Kelurahan harus sama dengan domisili warga.",
   NIK_INVALID: "NIK harus 16 digit angka.",
-  NIK_WILAYAH_LAIN: "NIK ini sudah terdaftar di wilayah kecamatan lain. Hubungi Admin Komdigi untuk pemindahan domisili.",
+  NIK_WILAYAH_LAIN: "NIK ini sudah terdaftar di wilayah kecamatan lain. Hubungi Admin untuk pemindahan domisili.",
+  BUKTI_TERIMA_WAJIB: "Unggah bukti penerimaan (foto/dokumen) yang valid terlebih dahulu sebelum konfirmasi terima.",
+  USERNAME_INVALID: "Username wajib 4-32 karakter huruf kecil, angka, atau garis bawah (_).",
+  USERNAME_TAKEN: "Username sudah terdaftar, silakan pilih username lain.",
+  KECAMATAN_WAJIB: "Operator dan Kasi Kecamatan wajib memiliki wilayah kecamatan.",
+  ADMIN_SELF_LOCKOUT: "Admin tidak dapat menonaktifkan atau menurunkan peran akunnya sendiri.",
+  ADMIN_SELF_DELETE: "Admin tidak dapat menghapus akun yang sedang digunakan untuk login.",
+  CATATAN_IMMUTABLE: "Laporan awal pengawas bersifat permanen dan hanya dapat ditambah tindak lanjutnya.",
   FORBIDDEN: "Anda tidak berwenang.",
 };
 

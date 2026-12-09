@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { wargaKonfirmasiTerimaAction } from "@/app/actions";
 import { ActorShell } from "@/components/actor-shell";
-import { Card } from "@/components/chrome";
+import { Card, Flash } from "@/components/chrome";
 import { PrintButton } from "@/components/print-button";
 import { requireRole } from "@/lib/auth";
 import { ROLE_HOME, ROLE_LABEL, rupiah, STATUS_DESC, STATUS_LABEL, STATUS_TONE, tgl } from "@/lib/format";
@@ -11,9 +12,15 @@ import * as svc from "@/lib/services";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Detail Pengajuan" };
 
-export default async function PengajuanDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PengajuanDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ msg?: string; err?: string }>;
+}) {
   const s = await requireRole();
-  const { id } = await params;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!z.string().uuid().safeParse(id).success) notFound();
 
   const detail = await svc.getPengajuanDetail(s.userId, id);
@@ -33,6 +40,7 @@ export default async function PengajuanDetailPage({ params }: { params: Promise<
         </>
       }
     >
+      <Flash msg={sp.msg} err={sp.err} />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card
@@ -41,7 +49,7 @@ export default async function PengajuanDetailPage({ params }: { params: Promise<
           >
             <dl className="grid gap-4 text-sm sm:grid-cols-2">
               <div><dt className="eyebrow text-[#6C7378]">Nama Penerima</dt><dd className="mt-1 font-bold text-[#EDE7DC]">{p.nama}</dd></div>
-              <div><dt className="eyebrow text-[#6C7378]">NIK (Tersamarkan)</dt><dd className="mt-1 font-mono text-[#9EA5A8]">{svc.viewNik(p)}</dd></div>
+              <div><dt className="eyebrow text-[#6C7378]">NIK Penerima</dt><dd className="mt-1 font-mono text-[#E8913C]">{svc.viewNik(p)}</dd></div>
               <div><dt className="eyebrow text-[#6C7378]">Wilayah Domisili</dt><dd className="mt-1 text-[#9EA5A8]">{p.kelurahan}, Kec. {p.kecamatan}, {p.kota_kab}, {p.provinsi}</dd></div>
               <div><dt className="eyebrow text-[#6C7378]">Program Bantuan</dt><dd className="mt-1 font-semibold text-[#EDE7DC]">{p.program}</dd></div>
               <div><dt className="eyebrow text-[#6C7378]">Nilai Diajukan</dt><dd className="num mt-1 font-semibold text-[#9EA5A8]">{rupiah(p.nilai_diajukan)}</dd></div>
@@ -110,6 +118,7 @@ export default async function PengajuanDetailPage({ params }: { params: Promise<
                       <span className="num text-[#6C7378]">{d.mime_type} · {(Number(d.size_bytes) / 1024).toFixed(1)} KB</span>
                     </div>
                     <p className="mt-1 break-all font-mono text-[11px] text-[#E8913C]">SHA-256: {d.file_hash}</p>
+                    {d.catatan && <p className="mt-1 text-xs text-[#9EA5A8]">Catatan: {d.catatan}</p>}
                     <p className="mt-0.5 text-[#6C7378]">Diunggah oleh {d.uploader_nama} · <span className="num">{tgl(d.uploaded_at)}</span></p>
                   </li>
                 ))}
@@ -118,6 +127,27 @@ export default async function PengajuanDetailPage({ params }: { params: Promise<
               <p className="text-xs text-[#6C7378]">Belum ada dokumen pendukung yang dilampirkan.</p>
             )}
           </Card>
+
+          {s.role === "MASYARAKAT" && p.status === "DISBURSED" && (
+            <Card
+              title="Konfirmasi Penerimaan Bantuan (Wajib Bukti Valid)"
+              subtitle="Unggah foto bukti penerimaan/struk/surat tanda terima (JPG, PNG, WebP, atau PDF maks. 5 MB) agar status berubah menjadi Diterima."
+            >
+              <form action={wargaKonfirmasiTerimaAction} className="space-y-3">
+                <input type="hidden" name="id" value={p.id} />
+                <input type="hidden" name="back" value={`/pengajuan/${p.id}`} />
+                <div>
+                  <label htmlFor="bukti-file">File Bukti Penerimaan Sah</label>
+                  <input id="bukti-file" name="bukti" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required />
+                </div>
+                <div>
+                  <label htmlFor="bukti-catatan">Keterangan Penerimaan</label>
+                  <input id="bukti-catatan" name="catatan" placeholder="Contoh: Dana diterima utuh di rekening / kantor pos tanggal hari ini" />
+                </div>
+                <button className="btn btn-ok">Approve Bantuan Sudah Diterima</button>
+              </form>
+            </Card>
+          )}
         </div>
 
         <div className="space-y-6">

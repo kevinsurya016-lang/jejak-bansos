@@ -21,25 +21,25 @@ export type PortalStats = {
 const DECK_ACTORS = [
   {
     code: "ACT-01",
-    role: "MASYARAKAT & PUBLIK",
+    role: "MASYARAKAT · PORTAL WARGA",
     accent: "text-[#E8913C]",
     dot: "bg-[#E8913C]",
     title: "Portal Warga",
-    summary: "Ajukan bantuan mandiri, pantau progres real-time, atau lacak tanpa login dengan nomor pengajuan + NIK.",
-    detail: "Blind Index HMAC-SHA256 · Zero Plaintext NIK",
-    href: "/masyarakat",
-    cta: "Buka Portal Warga",
+    summary: "Daftar dan masuk akun warga, ajukan bantuan mandiri, serta konfirmasi penerimaan dengan mengunggah bukti valid.",
+    detail: "Login & Sign Up · Konfirmasi Bukti Penerimaan",
+    href: "/warga",
+    cta: "Masuk Portal Warga",
   },
   {
     code: "ACT-02",
-    role: "PEMERINTAH WILAYAH",
+    role: "PEJABAT WILAYAH",
     accent: "text-[#2E6B72]",
     dot: "bg-[#2E6B72]",
     title: "Operator & Kasi Kecamatan",
-    summary: "Verifikasi lapangan warga per kelurahan, susun rekap (batch), dan kirim ke Kemensos dengan prinsip 4-mata.",
-    detail: "Row Level Security Wilayah · 4-Eyes Rekap",
-    href: "/kecamatan",
-    cta: "Buka Dasbor Kecamatan",
+    summary: "Akses NIK penerima penuh, verifikasi lapangan per kelurahan, susun rekap 4-mata, dan catat temuan pengawas manual.",
+    detail: "Isolasi Wilayah · Rekap 4-Eyes",
+    href: "/pejabat",
+    cta: "Masuk Portal Pejabat",
   },
   {
     code: "ACT-03",
@@ -47,21 +47,21 @@ const DECK_ACTORS = [
     accent: "text-[#E8913C]",
     dot: "bg-[#E8913C]",
     title: "Verifikator, Approver & Bendahara",
-    summary: "Penetapan nilai, persetujuan wajib 2 approver di atas ambang batas, serta pencairan SP2D idempotent anti-ganda.",
-    detail: "4-Eyes Wajib > Ambang · SP2D Idempotent",
-    href: "/kemensos",
-    cta: "Buka Dasbor Kemensos",
+    summary: "Penetapan nilai, persetujuan 4-mata di atas ambang, pencairan SP2D idempotent, dan pencatatan laporan pengawas.",
+    detail: "Human-in-the-Loop · SP2D Idempotent",
+    href: "/pejabat",
+    cta: "Masuk Portal Pejabat",
   },
   {
     code: "ACT-04",
-    role: "PENGAWAS INDEPENDEN",
+    role: "PUSAT KENDALI",
     accent: "text-[#2E6B72]",
     dot: "bg-[#2E6B72]",
-    title: "Auditor & Admin Komdigi",
-    summary: "Verifikasi keutuhan rantai hash SHA-256, tinjau anomali, kelola konfigurasi 4-mata, dan ekspor CSV audit BPK.",
-    detail: "Hash-Chain Append-Only · Reversal 2-Approver",
-    href: "/komdigi",
-    cta: "Buka Dasbor Komdigi",
+    title: "Admin God Mode",
+    summary: "Kelola akun demo & warga, auto-generate atau hapus seluruh data simulasi, manipulasi berkas, serta pantau hash-chain audit.",
+    detail: "Manajemen Penuh · Hash-Chain SHA-256",
+    href: "/admin-login",
+    cta: "Masuk Portal Admin",
   },
 ];
 
@@ -592,9 +592,11 @@ export function PortalLanding({ stats, isDemo }: { stats: PortalStats; isDemo: b
             <span className="eyebrow text-[#6C7378]">JEJAK BANSOS V1.2 · KOTA MALANG</span>
             <nav aria-label="Tautan bawah" className="flex flex-wrap gap-5">
               <Link href="/lacak" className="eyebrow text-[#9EA5A8] hover:text-[#E8913C]">Lacak</Link>
+              <Link href="/warga" className="eyebrow text-[#9EA5A8] hover:text-[#E8913C]">Warga</Link>
+              <Link href="/pejabat" className="eyebrow text-[#9EA5A8] hover:text-[#E8913C]">Pejabat</Link>
+              <Link href="/admin-login" className="eyebrow text-[#9EA5A8] hover:text-[#E8913C]">Admin</Link>
               <Link href="/privasi" className="eyebrow text-[#9EA5A8] hover:text-[#E8913C]">Privasi</Link>
               <Link href="/syarat" className="eyebrow text-[#9EA5A8] hover:text-[#E8913C]">Syarat</Link>
-              <Link href="/login" className="eyebrow text-[#9EA5A8] hover:text-[#E8913C]">Masuk</Link>
             </nav>
           </div>
         </div>

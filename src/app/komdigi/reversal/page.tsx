@@ -9,9 +9,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Reversal 2-Approver · Komdigi" };
 
 export default async function KomdigiReversalPage({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string }> }) {
-  const s = await requireRole("KOMDIGI_AUDITOR", "KOMDIGI_ADMIN");
+  const s = await requireRole("KOMDIGI_ADMIN");
   const sp = await searchParams;
-  const isAdmin = s.role === "KOMDIGI_ADMIN";
+  const isAdmin = true;
   const [reversals, eligible] = await Promise.all([
     svc.listReversal(s.userId),
     isAdmin ? svc.listPengajuan(s.userId, { statusIn: ["APPROVED", "DISBURSED", "RECEIVED"], limit: 100 }) : Promise.resolve([]),

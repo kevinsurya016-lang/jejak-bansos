@@ -37,9 +37,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: r.error }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
-  await setSessionCookie(r.token, r.mfaRequired);
+  await setSessionCookie(r.token);
   return NextResponse.json(
-    { ok: true, role: r.role, mfaRequired: r.mfaRequired, redirect: r.mfaRequired ? "/login/mfa" : (ROLE_HOME[r.role] ?? "/") },
+    { ok: true, role: r.role, mfaRequired: false, redirect: ROLE_HOME[r.role] ?? "/" },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -10,9 +10,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Konfigurasi 4-Mata · Komdigi" };
 
 export default async function KomdigiKonfigurasiPage({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string }> }) {
-  const s = await requireRole("KOMDIGI_AUDITOR", "KOMDIGI_ADMIN");
+  const s = await requireRole("KOMDIGI_ADMIN");
   const sp = await searchParams;
-  const isAdmin = s.role === "KOMDIGI_ADMIN";
+  const isAdmin = true;
   const [thr, cfgChanges] = await Promise.all([
     svc.getThreshold(),
     svc.listConfigChanges(s.userId),

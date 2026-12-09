@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Jejak Audit Hash-Chain · Komdigi" };
 
 export default async function KomdigiAuditPage({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; tabel?: string }> }) {
-  const s = await requireRole("KOMDIGI_AUDITOR", "KOMDIGI_ADMIN");
+  const s = await requireRole("KOMDIGI_ADMIN");
   const sp = await searchParams;
   const tabelFilter = sp.tabel?.trim() || undefined;
 
@@ -22,9 +22,9 @@ export default async function KomdigiAuditPage({ searchParams }: { searchParams:
   return (
     <ActorShell
       session={s}
-      badge="Komdigi · Forensik & Audit"
+      badge="Komdigi · Catatan Audit"
       title="Jejak Audit Hash-Chain (Append-Only)"
-      subtitle="Setiap mutasi tabel kritis, perubahan konfigurasi, maupun aktivitas login/MFA terikat berantai menggunakan SHA-256."
+      subtitle="Setiap mutasi tabel kritis, perubahan konfigurasi, maupun aktivitas login terikat berantai menggunakan SHA-256."
       actions={
         <>
           <form action={auditCheckpointAction}>
@@ -56,7 +56,7 @@ export default async function KomdigiAuditPage({ searchParams }: { searchParams:
           <form method="get" className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
             <select name="tabel" defaultValue={tabelFilter ?? ""} className="w-full py-1.5 text-xs sm:w-44">
               <option value="">Semua tabel</option>
-              {["pengajuan", "penyaluran", "reversal", "batch_rekap", "app_session", "app_user", "system_config", "config_change_request", "anomaly_alert"].map((t) => (
+              {["pengajuan", "penyaluran", "catatan_pengawas", "pengajuan_dokumen", "verifikasi", "reversal", "batch_rekap", "app_session", "app_user", "system_config", "config_change_request"].map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>

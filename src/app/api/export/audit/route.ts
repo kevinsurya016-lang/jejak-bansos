@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const s = await getSession();
   if (!s) return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
-  if (s.role !== "KOMDIGI_AUDITOR" && s.role !== "KOMDIGI_ADMIN") {
-    return NextResponse.json({ error: "Hanya Auditor atau Admin Komdigi yang berhak mengunduh jejak audit." }, { status: 403 });
+  if (s.role !== "KOMDIGI_ADMIN") {
+    return NextResponse.json({ error: "Hanya Admin Komdigi yang berhak mengunduh jejak audit." }, { status: 403 });
   }
 
   const rows = await listAuditForExport(s.userId, 5000);

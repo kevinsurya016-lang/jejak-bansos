@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: ["/", "/transparansi", "/lacak", "/privasi", "/syarat"],
-        disallow: ["/masyarakat", "/kecamatan", "/kemensos", "/komdigi", "/keamanan", "/pengajuan", "/api", "/login"],
+        disallow: ["/masyarakat", "/kecamatan", "/kemensos", "/komdigi", "/admin", "/pengawas", "/pengajuan", "/api", "/login", "/warga", "/pejabat", "/admin-login"],
       },
     ],
   };

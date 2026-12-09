@@ -40,7 +40,13 @@ async function loginAs(username: string, password = DEMO_PW): Promise<{ res: Res
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username, password }),
   });
-  const body = (await res.json()) as Record<string, unknown>;
+  const raw = await res.text();
+  let body: Record<string, unknown> = {};
+  try {
+    body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  } catch {
+    body = { raw: raw.slice(0, 300), status: res.status };
+  }
   return { res, cookie: cookieFrom(res), body };
 }
 
@@ -55,15 +61,21 @@ async function main() {
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
+  let stderrBuf = "";
+  server.stderr?.on("data", (d) => { stderrBuf += String(d); });
 
   try {
     await waitForHealth();
 
-    // 1. Public pages & SEO routes
-    for (const p of ["/", "/transparansi", "/lacak", "/login", "/privasi", "/syarat", "/robots.txt", "/sitemap.xml"]) {
+    // 1. Public pages & SEO routes (+ pastikan halaman usang sudah dihapus -> 404)
+    for (const p of ["/", "/transparansi", "/lacak", "/login", "/warga", "/pejabat", "/admin-login", "/privasi", "/syarat", "/robots.txt", "/sitemap.xml"]) {
       const r = await fetch(`${BASE}${p}`);
       assertCheck(`Public GET ${p} -> 200`, r.status === 200, `status=${r.status}`);
     }
+    const gKeamanan = await fetch(`${BASE}/keamanan`, { redirect: "manual" });
+    assertCheck("Obsolete GET /keamanan -> 404", gKeamanan.status === 404, `status=${gKeamanan.status}`);
+    const gAnomaliUnauth = await fetch(`${BASE}/komdigi/anomali`, { redirect: "manual" });
+    assertCheck("Unauth /komdigi/anomali redirects to /pejabat", gAnomaliUnauth.status === 307, `status=${gAnomaliUnauth.status}`);
 
     // 2. Security headers on production response
     const homeRes = await fetch(`${BASE}/`);
@@ -118,13 +130,22 @@ async function main() {
     });
     assertCheck("/api/lacak bad format -> 400", lacakBad.status === 400, `status=${lacakBad.status}`);
 
-    // 5. Unauthenticated RBAC redirect
-    for (const priv of ["/masyarakat", "/kecamatan", "/kemensos", "/komdigi", "/keamanan"]) {
+    // 5. Unauthenticated RBAC redirect sesuai 3 portal landing page
+    const unauthMap: [string, string][] = [
+      ["/masyarakat", "/warga"],
+      ["/admin", "/admin-login"],
+      ["/kecamatan", "/pejabat"],
+      ["/kemensos", "/pejabat"],
+      ["/komdigi", "/pejabat"],
+      ["/pengawas", "/pejabat"],
+    ];
+    for (const [priv, expectedLogin] of unauthMap) {
       const r = await fetch(`${BASE}${priv}`, { redirect: "manual" });
-      assertCheck(`Unauth ${priv} redirects to /login`, r.status === 307 && (r.headers.get("location") ?? "").includes("/login"), `status=${r.status} loc=${r.headers.get("location")}`);
+      const loc = r.headers.get("location") ?? "";
+      assertCheck(`Unauth ${priv} redirects to ${expectedLogin}`, r.status === 307 && loc.includes(expectedLogin), `status=${r.status} loc=${loc}`);
     }
 
-    // 6. Auth cookie flags & RBAC isolation for warga_demo
+    // 6. Auth cookie flags, full NIK & RBAC isolation for warga_demo
     const wargaLogin = await loginAs("warga_demo");
     const sc = wargaLogin.res.headers.get("set-cookie") ?? "";
     assertCheck("Login warga_demo sets HttpOnly SameSite=Lax cookie", wargaLogin.res.status === 200 && sc.includes("HttpOnly") && /SameSite=lax/i.test(sc), `status=${wargaLogin.res.status}`);
@@ -136,29 +157,36 @@ async function main() {
     assertCheck("warga_demo accesses /masyarakat/ajukan -> 200", wargaAjukan.status === 200, `status=${wargaAjukan.status}`);
 
     const wargaDetail = await fetch(`${BASE}/pengajuan/${demoPengajuan.id}`, { headers: { Cookie: wargaLogin.cookie }, redirect: "manual" });
-    assertCheck("warga_demo accesses own /pengajuan/[id] -> 200", wargaDetail.status === 200, `status=${wargaDetail.status}`);
+    const wargaDetailHtml = await wargaDetail.text();
+    assertCheck("warga_demo accesses own /pengajuan/[id] with full NIK -> 200", wargaDetail.status === 200 && wargaDetailHtml.includes("0000030000000001"), `status=${wargaDetail.status}`);
 
-    const wargaToKomdigi = await fetch(`${BASE}/komdigi`, { headers: { Cookie: wargaLogin.cookie }, redirect: "manual" });
-    assertCheck("warga_demo blocked from /komdigi (redirect)", wargaToKomdigi.status === 307, `status=${wargaToKomdigi.status}`);
+    for (const blocked of ["/komdigi", "/admin", "/pengawas"]) {
+      const r = await fetch(`${BASE}${blocked}`, { headers: { Cookie: wargaLogin.cookie }, redirect: "manual" });
+      assertCheck(`warga_demo blocked from ${blocked} (redirect)`, r.status === 307, `status=${r.status}`);
+    }
 
     const wargaAuditCsv = await fetch(`${BASE}/api/export/audit`, { headers: { Cookie: wargaLogin.cookie } });
     assertCheck("warga_demo blocked from /api/export/audit -> 403", wargaAuditCsv.status === 403, `status=${wargaAuditCsv.status}`);
 
-    // 7. All staff actor dashboards + dedicated separated sub-pages + /keamanan
+    // 7. Deactivated auditor_komdigi + all active actor dashboards, /pengawas, /admin & full NIK for officials
+    const auditorProbe = await loginAs("auditor_komdigi");
+    assertCheck("Deactivated auditor_komdigi cannot login -> 401", auditorProbe.res.status === 401, `status=${auditorProbe.res.status}`);
+
     const roleDashboards: [string, string[]][] = [
       ["operator_klojen", ["/kecamatan", "/kecamatan/input", "/kecamatan/rekap"]],
-      ["kasi_klojen", ["/kecamatan", "/kecamatan/rekap", "/kecamatan/reversal"]],
-      ["verifikator_kemensos", ["/kemensos", "/kemensos/sp2d"]],
-      ["approver_kemensos", ["/kemensos", "/kemensos/sp2d", "/kemensos/reversal"]],
+      ["kasi_klojen", ["/kecamatan", "/kecamatan/rekap", "/kecamatan/reversal", "/pengawas"]],
+      ["verifikator_kemensos", ["/kemensos", "/kemensos/sp2d", "/pengawas"]],
+      ["approver_kemensos", ["/kemensos", "/kemensos/sp2d", "/kemensos/reversal", "/pengawas"]],
       ["bendahara_kemensos", ["/kemensos", "/kemensos/sp2d"]],
-      ["auditor_komdigi", ["/komdigi", "/komdigi/anomali", "/komdigi/audit", "/komdigi/konfigurasi", "/komdigi/reversal"]],
-      ["admin_komdigi", ["/komdigi", "/komdigi/anomali", "/komdigi/audit", "/komdigi/konfigurasi", "/komdigi/reversal"]],
+      ["admin_komdigi", ["/admin", "/komdigi", "/komdigi/audit", "/komdigi/konfigurasi", "/komdigi/reversal", "/pengawas"]],
     ];
-    let auditorCookie = "";
+    let adminCookie = "";
+    let operatorCookie = "";
     let kasiCookie = "";
     for (const [user, paths] of roleDashboards) {
       const lg = await loginAs(user);
-      if (user === "auditor_komdigi") auditorCookie = lg.cookie;
+      if (user === "admin_komdigi") adminCookie = lg.cookie;
+      if (user === "operator_klojen") operatorCookie = lg.cookie;
       if (user === "kasi_klojen") kasiCookie = lg.cookie;
       for (const path of paths) {
         const r = await fetch(`${BASE}${path}`, { headers: { Cookie: lg.cookie }, redirect: "manual" });
@@ -166,27 +194,37 @@ async function main() {
       }
     }
 
+    const kasiDetail = await fetch(`${BASE}/pengajuan/${demoPengajuan.id}`, { headers: { Cookie: kasiCookie }, redirect: "manual" });
+    const kasiDetailHtml = await kasiDetail.text();
+    assertCheck("Official kasi_klojen sees unmasked NIK on /pengajuan/[id]", kasiDetail.status === 200 && kasiDetailHtml.includes("0000030000000001"), `status=${kasiDetail.status}`);
+
     const kasiToInput = await fetch(`${BASE}/kecamatan/input`, { headers: { Cookie: kasiCookie }, redirect: "manual" });
     assertCheck("kasi_klojen blocked from /kecamatan/input (redirect)", kasiToInput.status === 307, `status=${kasiToInput.status}`);
 
-    const secPage = await fetch(`${BASE}/keamanan`, { headers: { Cookie: auditorCookie }, redirect: "manual" });
-    assertCheck("auditor_komdigi renders /keamanan -> 200", secPage.status === 200, `status=${secPage.status}`);
+    const kasiToAdmin = await fetch(`${BASE}/admin`, { headers: { Cookie: kasiCookie }, redirect: "manual" });
+    assertCheck("kasi_klojen blocked from /admin (redirect)", kasiToAdmin.status === 307, `status=${kasiToAdmin.status}`);
 
-    // 8. Failed login writes to audit_log + auditor CSV export includes LOGIN_SUCCESS & LOGIN_FAILED
+    const opToPengawas = await fetch(`${BASE}/pengawas`, { headers: { Cookie: operatorCookie }, redirect: "manual" });
+    assertCheck("operator_klojen blocked from /pengawas (redirect)", opToPengawas.status === 307, `status=${opToPengawas.status}`);
+
+    const adminAnomali = await fetch(`${BASE}/komdigi/anomali`, { headers: { Cookie: adminCookie }, redirect: "manual" });
+    assertCheck("Obsolete /komdigi/anomali removed (admin gets 404)", adminAnomali.status === 404, `status=${adminAnomali.status}`);
+
+    // 8. Failed login writes to audit_log + admin CSV export includes LOGIN_SUCCESS & LOGIN_FAILED
     const badLogin = await loginAs("nonexistent_probe_user", "WrongPass@123");
     assertCheck("Failed login returns 401", badLogin.res.status === 401, `status=${badLogin.res.status}`);
 
-    const csvRes = await fetch(`${BASE}/api/export/audit`, { headers: { Cookie: auditorCookie } });
+    const csvRes = await fetch(`${BASE}/api/export/audit`, { headers: { Cookie: adminCookie } });
     const csvText = await csvRes.text();
     assertCheck(
-      "auditor_komdigi downloads /api/export/audit CSV with auth audit events",
+      "admin_komdigi downloads /api/export/audit CSV with auth audit events",
       csvRes.status === 200 && csvRes.headers.get("cache-control") === "no-store" && csvText.includes("LOGIN_SUCCESS") && csvText.includes("LOGIN_FAILED"),
       `status=${csvRes.status} bytes=${csvText.length}`,
     );
 
     // 9. Logout invalidates session
-    await fetch(`${BASE}/api/auth/logout`, { method: "POST", headers: { Cookie: auditorCookie } });
-    const afterLogout = await fetch(`${BASE}/api/export/audit`, { headers: { Cookie: auditorCookie } });
+    await fetch(`${BASE}/api/auth/logout`, { method: "POST", headers: { Cookie: adminCookie } });
+    const afterLogout = await fetch(`${BASE}/api/export/audit`, { headers: { Cookie: adminCookie } });
     assertCheck("Logout revokes session immediately -> 401", afterLogout.status === 401, `status=${afterLogout.status}`);
   } finally {
     if (isWin && server.pid) {
@@ -200,6 +238,9 @@ async function main() {
   for (const c of checks) {
     console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.name}\n        ${c.detail}`);
     if (c.ok) pass++;
+  }
+  if (pass !== checks.length && stderrBuf.trim()) {
+    console.error("\n--- SERVER STDERR ---\n" + stderrBuf.slice(-2000));
   }
   console.log(`\nE2E HASIL: ${pass}/${checks.length} lulus`);
   process.exit(pass === checks.length ? 0 : 1);

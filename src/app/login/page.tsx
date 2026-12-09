@@ -1,88 +1,82 @@
+import Link from "next/link";
 import { loginAction } from "@/app/actions";
-import { Flash, PageShell, Card } from "@/components/chrome";
-import { DemoQuickLoginButton } from "@/components/demo-quick-login";
-import { ROLE_LABEL } from "@/lib/format";
+import { Card, Flash, PageShell } from "@/components/chrome";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Masuk" };
+export const metadata = { title: "Pilih Portal Masuk" };
 
-const DEMO = [
-  ["warga_demo", "MASYARAKAT", "Portal warga + lacak"],
-  ["operator_klojen", "KEC_OPERATOR", "Input & verifikasi Klojen"],
-  ["kasi_klojen", "KEC_KASI", "Kirim batch 4-mata & reversal"],
-  ["operator_lowokwaru", "KEC_OPERATOR", "Isolasi wilayah Lowokwaru"],
-  ["kasi_lowokwaru", "KEC_KASI", "Kasi wilayah Lowokwaru"],
-  ["verifikator_kemensos", "KEMOS_VERIFIKATOR", "Tetapkan nilai bantuan"],
-  ["approver_kemensos", "KEMOS_APPROVER", "Approver utama Kemensos"],
-  ["approver_kemensos_2", "KEMOS_APPROVER", "Co-approver 4-mata (>Rp10jt)"],
-  ["bendahara_kemensos", "KEMOS_BENDAHARA", "Penyaluran SP2D idempotent"],
-  ["auditor_komdigi", "KOMDIGI_AUDITOR", "Audit hash-chain & anomali"],
-  ["admin_komdigi", "KOMDIGI_ADMIN", "Admin 1: reversal & config"],
-  ["admin_komdigi_2", "KOMDIGI_ADMIN", "Admin 2: co-approver config"],
+const PORTALS = [
+  {
+    code: "PORTAL 01",
+    title: "Portal Warga (Masyarakat)",
+    desc: "Masuk atau daftar akun warga baru, ajukan bantuan sosial, dan konfirmasi penerimaan dengan mengunggah bukti valid.",
+    href: "/warga",
+    cta: "Masuk / Daftar Warga →",
+    accent: "text-[#E8913C]",
+  },
+  {
+    code: "PORTAL 02",
+    title: "Portal Pejabat & Operator",
+    desc: "Khusus Operator & Kasi Kecamatan, Verifikator, Approver, dan Bendahara Kemensos. Tersedia dropdown pemilihan akun demo.",
+    href: "/pejabat",
+    cta: "Masuk Portal Pejabat →",
+    accent: "text-[#6dc4ce]",
+  },
+  {
+    code: "PORTAL 03",
+    title: "Portal Admin (God Mode)",
+    desc: "Kendali penuh perancang data: kelola akun demo/warga, auto-generate data, delete all data, dan manipulasi pengajuan.",
+    href: "/admin-login",
+    cta: "Masuk Portal Admin →",
+    accent: "text-[#E8913C]",
+  },
 ];
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ err?: string; next?: string }> }) {
+export default async function LoginHubPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ msg?: string; err?: string; next?: string }>;
+}) {
   const sp = await searchParams;
-  const demo = process.env.DEMO_MODE === "true";
-  const demoPw = process.env.DEMO_PASSWORD ?? "Demo@Bansos2026";
   return (
     <PageShell
-      badge="Autentikasi Tercatat Audit"
-      title="Masuk Portal Jejak Bansos"
-      subtitle="Khusus warga terdaftar dan petugas berwenang. Pelacakan pengajuan publik tidak memerlukan akun."
+      badge="Autentikasi · 3 Pintu Masuk"
+      title="Pilih Portal Akses Anda"
+      subtitle="Sistem memisahkan halaman masuk untuk Warga, Pejabat & Operator, serta Admin pengelola data."
     >
-      <div className="grid gap-6 lg:grid-cols-5">
-        <div className="lg:col-span-2">
-          <Card title="Login Akun" subtitle="Semua keberhasilan dan kegagalan login tercatat pada hash-chain audit">
-            <Flash err={sp.err} />
-            <form action={loginAction} className="space-y-4">
-              <input type="hidden" name="next" value={sp.next ?? ""} />
-              <div>
-                <label htmlFor="username">Username</label>
-                <input id="username" name="username" autoComplete="username" required autoFocus />
-              </div>
-              <div>
-                <label htmlFor="password">Password</label>
-                <input id="password" name="password" type="password" autoComplete="current-password" required />
-              </div>
-              <button className="btn w-full py-2.5">Masuk</button>
-              <p className="text-xs leading-relaxed text-[#6C7378]">
-                Perlindungan akun: terkunci 15 menit setelah 5 kali gagal, mendukung MFA TOTP, dan seluruh aktivitas login tersimpan permanen di jejak audit.
-              </p>
-            </form>
-          </Card>
-        </div>
+      <Flash msg={sp.msg} err={sp.err} />
 
-        {demo && (
-          <div className="lg:col-span-3">
-            <Card
-              title="Akun Demo Interaktif (12 Aktor)"
-              subtitle="Klik tombol 'Isi' untuk mengisi kredensial otomatis lalu klik 'Masuk'"
-            >
-              <p className="mb-3 text-xs text-[#9EA5A8]">
-                Password seluruh akun demo: <code className="border border-[rgba(237,231,220,0.2)] bg-[#0A0C0E] px-2 py-0.5 font-bold text-[#E8913C]">{demoPw}</code>
-              </p>
-              <div className="overflow-x-auto">
-                <table className="tbl">
-                  <thead><tr><th>Username</th><th>Peran</th><th>Fokus Uji</th><th></th></tr></thead>
-                  <tbody>
-                    {DEMO.map(([u, r, note]) => (
-                      <tr key={u}>
-                        <td><code className="text-xs font-semibold text-[#E8913C]">{u}</code></td>
-                        <td className="whitespace-nowrap text-[#EDE7DC]">{ROLE_LABEL[r]}</td>
-                        <td className="text-xs text-[#9EA5A8]">{note}</td>
-                        <td className="text-right"><DemoQuickLoginButton username={u} password={demoPw} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-3 text-xs text-[#6C7378]">
-                Skenario cepat 4-mata: masuk sebagai <code className="text-[#9EA5A8]">approver_kemensos_2</code> untuk menjadi co-approver pengajuan ATENSI Rp 12 juta, atau coba ubah ambang batas 4-mata lewat <code className="text-[#9EA5A8]">admin_komdigi</code> + <code className="text-[#9EA5A8]">admin_komdigi_2</code>.
-              </p>
-            </Card>
+      <div className="mb-8 grid gap-4 md:grid-cols-3">
+        {PORTALS.map((p) => (
+          <div key={p.href} className="panel flex flex-col justify-between rounded-md p-5">
+            <div>
+              <p className={`eyebrow ${p.accent}`}>{p.code}</p>
+              <h2 className="font-display mt-2 text-lg font-bold text-[#EDE7DC]">{p.title}</h2>
+              <p className="mt-2 text-xs leading-relaxed text-[#9EA5A8]">{p.desc}</p>
+            </div>
+            <div className="mt-5 border-t border-[rgba(237,231,220,0.13)] pt-4">
+              <Link href={p.href} className="btn w-full">{p.cta}</Link>
+            </div>
           </div>
-        )}
+        ))}
+      </div>
+
+      <div className="mx-auto max-w-md">
+        <Card title="Login Cepat Langsung" subtitle="Atau masuk langsung dengan username apa pun jika sudah mengetahui kredensialnya">
+          <form action={loginAction} className="space-y-3.5">
+            <input type="hidden" name="source" value="/login" />
+            <input type="hidden" name="next" value={sp.next ?? ""} />
+            <div>
+              <label htmlFor="hub-user">Username</label>
+              <input id="hub-user" name="username" autoComplete="username" required />
+            </div>
+            <div>
+              <label htmlFor="hub-pw">Password</label>
+              <input id="hub-pw" name="password" type="password" autoComplete="current-password" required />
+            </div>
+            <button className="btn btn-ghost w-full">Masuk</button>
+          </form>
+        </Card>
       </div>
     </PageShell>
   );

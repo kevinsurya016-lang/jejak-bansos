@@ -1,6 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { q, withUser } from "./db";
-import { maskNik, nikDecrypt, nikEncrypt, nikHmac, validNik } from "./crypto";
+import { hashPassword, maskNik, nikDecrypt, nikEncrypt, nikHmac, validNik } from "./crypto";
 
 // Semua mutasi lewat withUser() -> trigger audit/guard/RLS di DB aktif.
 // Seluruh query memakai parameter terikat (zero string interpolation pada klausa SQL).
@@ -41,7 +41,7 @@ const SELECT_PENGAJUAN = `
     LEFT JOIN app_user uca ON uca.id = p.co_approved_by
     LEFT JOIN app_user uv ON uv.id = p.verified_by`;
 
-export function viewNik(row: { nik_enc: string }, reveal = false) {
+export function viewNik(row: { nik_enc: string }, reveal = true) {
   const nik = nikDecrypt(row.nik_enc);
   return reveal ? nik : maskNik(nik);
 }
@@ -101,7 +101,7 @@ export type PenyaluranRow = {
 
 export type DokumenRow = {
   id: string; jenis_dokumen: string; file_path: string; file_hash: string;
-  mime_type: string; size_bytes: string; uploader_nama: string; uploaded_at: Date;
+  mime_type: string; size_bytes: string; catatan: string | null; uploader_nama: string; uploaded_at: Date;
 };
 
 export type VerifikasiRow = {
@@ -132,7 +132,7 @@ export async function getPengajuanDetail(uid: string, id: string) {
       [id],
     )).rows;
     const dokumen = (await c.query<DokumenRow>(
-      `SELECT d.id, d.jenis_dokumen, d.file_path, d.file_hash, d.mime_type, d.size_bytes,
+      `SELECT d.id, d.jenis_dokumen, d.file_path, d.file_hash, d.mime_type, d.size_bytes, d.catatan,
               u.nama AS uploader_nama, d.uploaded_at
          FROM pengajuan_dokumen d JOIN app_user u ON u.id = d.uploaded_by
         WHERE d.pengajuan_id = $1 ORDER BY d.uploaded_at ASC`,
@@ -146,6 +146,46 @@ export async function getPengajuanDetail(uid: string, id: string) {
     )).rows;
     return { pengajuan: row, timeline, penyaluran, reversals, dokumen, verifikasi };
   });
+}
+
+export const listKelurahanPublic = async () =>
+  (await q<{ id: number; nama: string; kecamatan: string; kecamatan_id: number }>(
+    `SELECT k.id, k.nama, kc.nama AS kecamatan, kc.id AS kecamatan_id
+       FROM kelurahan k JOIN kecamatan kc ON kc.id = k.kecamatan_id
+      ORDER BY kc.nama, k.nama`,
+  )).rows;
+
+export const listKecamatanPublic = async () =>
+  (await q<{ id: number; kode: string; nama: string }>("SELECT id, kode, nama FROM kecamatan ORDER BY id")).rows;
+
+export const listProgramPublic = async () =>
+  (await q<{ id: number; kode: string; nama: string; nilai_default: string }>(
+    "SELECT id, kode, nama, nilai_default FROM program_bansos WHERE aktif ORDER BY id",
+  )).rows;
+
+export async function registerWarga(input: {
+  username: string; password: string; nama: string; nik: string; kelurahanId: number;
+}): Promise<string> {
+  if (!validNik(input.nik)) throw new Error("NIK_INVALID: NIK harus 16 digit angka");
+  if (!/^[a-z0-9_]{4,32}$/.test(input.username.trim().toLowerCase())) {
+    throw new Error("USERNAME_INVALID: Username wajib 4-32 karakter huruf kecil, angka, atau _");
+  }
+  if (input.password.length < 8) {
+    throw new Error("Password minimal 8 karakter.");
+  }
+  const r = await q<{ id: string }>(
+    "SELECT api_warga_register($1,$2,$3,$4,$5,$6,$7) AS id",
+    [
+      input.username.trim().toLowerCase(),
+      hashPassword(input.password),
+      input.nama.trim(),
+      nikEncrypt(input.nik),
+      nikHmac(input.nik),
+      input.nik.slice(-4),
+      input.kelurahanId,
+    ],
+  );
+  return r.rows[0].id;
 }
 
 export const listProgram = (uid: string) =>
@@ -233,6 +273,33 @@ export const submitBatch = (uid: string, batchId: string) =>
 export const konfirmasiDiterima = (uid: string, id: string) =>
   withUser(uid, (c) => c.query("UPDATE pengajuan SET status='RECEIVED' WHERE id=$1 AND status='DISBURSED'", [id]).then(requireRow));
 
+const ALLOWED_BUKTI_MIME = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
+
+export async function wargaKonfirmasiTerimaDenganBukti(
+  uid: string,
+  pengajuanId: string,
+  file: { name: string; mime: string; bytes: Buffer; catatan?: string },
+) {
+  if (!file.bytes.length || file.bytes.length > 5 * 1024 * 1024) {
+    throw new Error("Ukuran file bukti penerimaan harus antara 1 byte hingga 5 MB.");
+  }
+  if (!ALLOWED_BUKTI_MIME.has(file.mime)) {
+    throw new Error("Format bukti harus JPG, PNG, WebP, atau PDF.");
+  }
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "bukti-terima.bin";
+  const hash = createHash("sha256").update(file.bytes).digest("hex");
+  const vPath = `/uploads/bukti-terima/${pengajuanId.slice(0, 8)}-${safeName}`;
+
+  return withUser(uid, async (c) => {
+    await c.query(
+      `INSERT INTO pengajuan_dokumen(pengajuan_id, jenis_dokumen, file_path, file_hash, mime_type, size_bytes, uploaded_by, catatan)
+       VALUES ($1, 'BUKTI_TERIMA', $2, $3, $4, $5, $6, $7)`,
+      [pengajuanId, vPath, hash, file.mime, file.bytes.length, uid, file.catatan?.trim() || "Bukti penerimaan bantuan diunggah oleh warga."],
+    );
+    await c.query("UPDATE pengajuan SET status='RECEIVED' WHERE id=$1 AND status='DISBURSED'", [pengajuanId]).then(requireRow);
+  });
+}
+
 // ---- Kemensos ----
 export const verifikasiKemensos = (uid: string, id: string, nilai: number) =>
   withUser(uid, (c) => c.query("UPDATE pengajuan SET status='VERIFIED', verified_by=$2, nilai_disetujui=$3 WHERE id=$1 AND status='BATCH_SUBMITTED'", [id, uid, nilai]).then(requireRow));
@@ -314,17 +381,41 @@ export const decideReversal = (uid: string, id: string, setuju: boolean) =>
 export const applyReversal = (uid: string, id: string) =>
   withUser(uid, (c) => c.query("SELECT fn_apply_reversal($1)", [id]));
 
-// ---- Komdigi & Governance ----
-export const listAnomaly = (uid: string) =>
-  withUser(uid, async (c) => (await c.query<{ id: string; tipe: string; severity: string; status: string; detail: string; created_at: Date; no_pengajuan: string | null; pengajuan_id: string | null }>(
-    `SELECT a.id, a.tipe, a.severity, a.status, a.detail, a.created_at, p.no_pengajuan, a.pengajuan_id
-       FROM anomaly_alert a LEFT JOIN pengajuan p ON p.id = a.pengajuan_id ORDER BY (a.status='OPEN') DESC, a.created_at DESC LIMIT 60`)).rows);
+// ---- Catatan Pengawas (Human-in-the-Loop) & Komdigi Governance ----
+export type CatatanPengawasRow = {
+  id: string; pengajuan_id: string | null; no_pengajuan: string | null; nama_warga: string | null;
+  kecamatan: string | null; kategori: string; uraian: string; status: string;
+  catatan_tindak_lanjut: string | null; dicatat_oleh: string; pelapor_nama: string; pelapor_role: string;
+  penindak_nama: string | null; created_at: Date; updated_at: Date;
+};
 
-export const closeAnomaly = (uid: string, id: string, confirmed: boolean) =>
-  withUser(uid, (c) => c.query("UPDATE anomaly_alert SET status=$2 WHERE id=$1", [id, confirmed ? "CLOSED_CONFIRMED" : "CLOSED_FALSE_POSITIVE"]));
+export const listCatatanPengawas = (uid: string) =>
+  withUser(uid, async (c) => (await c.query<CatatanPengawasRow>(
+    `SELECT cp.id, cp.pengajuan_id, p.no_pengajuan, w.nama AS nama_warga, kc.nama AS kecamatan,
+            cp.kategori, cp.uraian, cp.status, cp.catatan_tindak_lanjut, cp.dicatat_oleh,
+            up.nama AS pelapor_nama, up.role::text AS pelapor_role, ut.nama AS penindak_nama,
+            cp.created_at, cp.updated_at
+       FROM catatan_pengawas cp
+       JOIN app_user up ON up.id = cp.dicatat_oleh
+       LEFT JOIN app_user ut ON ut.id = cp.ditindak_oleh
+       LEFT JOIN pengajuan p ON p.id = cp.pengajuan_id
+       LEFT JOIN warga w ON w.id = p.warga_id
+       LEFT JOIN kelurahan k ON k.id = p.kelurahan_id
+       LEFT JOIN kecamatan kc ON kc.id = k.kecamatan_id
+      ORDER BY (cp.status = 'TERCATAT') DESC, cp.created_at DESC LIMIT 80`,
+  )).rows);
 
-export const runAnomalyScan = (uid: string) =>
-  withUser(uid, async (c) => (await c.query<{ n: number }>("SELECT fn_run_anomaly_scan() AS n")).rows[0].n);
+export const buatCatatanPengawas = (uid: string, input: { pengajuanId: string | null; kategori: string; uraian: string }) =>
+  withUser(uid, (c) => c.query(
+    "INSERT INTO catatan_pengawas(pengajuan_id, kategori, uraian, dicatat_oleh) VALUES ($1,$2,$3,$4)",
+    [input.pengajuanId || null, input.kategori, input.uraian.trim(), uid],
+  ));
+
+export const updateCatatanPengawas = (uid: string, id: string, status: "DITINDAKLANJUTI" | "SELESAI", tindakLanjut: string) =>
+  withUser(uid, (c) => c.query(
+    "UPDATE catatan_pengawas SET status = $2, catatan_tindak_lanjut = $3 WHERE id = $1",
+    [id, status, tindakLanjut.trim()],
+  ).then(requireRow));
 
 export type AuditRow = {
   id: string; at: Date; nama: string; role: string; tabel: string; aksi: string;
@@ -408,9 +499,179 @@ export const komdigiStats = (uid: string) =>
   withUser(uid, async (c) => {
     const funnel = (await c.query<{ status: string; n: string }>("SELECT status, count(*) AS n FROM pengajuan GROUP BY status")).rows;
     const tren = (await c.query<{ hari: string; n: string }>("SELECT to_char(date_trunc('day', created_at),'DD Mon') AS hari, count(*) AS n FROM pengajuan GROUP BY date_trunc('day', created_at) ORDER BY date_trunc('day', created_at) LIMIT 30")).rows;
-    const open = (await c.query<{ n: string }>("SELECT count(*) AS n FROM anomaly_alert WHERE status='OPEN'")).rows[0].n;
-    return { funnel, tren, open: Number(open) };
+    const catatanAktif = (await c.query<{ n: string }>("SELECT count(*) AS n FROM catatan_pengawas WHERE status <> 'SELESAI'")).rows[0].n;
+    return { funnel, tren, catatanAktif: Number(catatanAktif) };
   });
+
+// ---- Admin God Mode Services (Khusus KOMDIGI_ADMIN) ----
+export type AdminUserRow = {
+  id: string; username: string; nama: string; role: string; kecamatan_id: number | null;
+  kecamatan_nama: string | null; aktif: boolean; created_at: Date;
+  warga_id: string | null; nik_enc: string | null; nik_last4: string | null;
+  kelurahan_id: number | null; kelurahan_nama: string | null;
+};
+
+export const adminListUsers = (uid: string) =>
+  withUser(uid, async (c) => (await c.query<AdminUserRow>("SELECT * FROM api_admin_list_users()")).rows);
+
+export async function adminCreateUser(
+  uid: string,
+  input: {
+    username: string; password: string; nama: string; role: string;
+    kecamatanId?: number | null; nik?: string | null; kelurahanId?: number | null;
+  },
+) {
+  if (input.password.length < 6) throw new Error("Password minimal 6 karakter.");
+  let nikEnc: string | null = null;
+  let nikH: string | null = null;
+  let nikLast4: string | null = null;
+  if (input.role === "MASYARAKAT") {
+    const nik = (input.nik ?? "").trim();
+    if (!validNik(nik)) throw new Error("NIK_INVALID: Akun warga wajib NIK 16 digit");
+    if (!input.kelurahanId) throw new Error("KELURAHAN_WAJIB: Akun warga wajib pilih kelurahan");
+    nikEnc = nikEncrypt(nik);
+    nikH = nikHmac(nik);
+    nikLast4 = nik.slice(-4);
+  }
+  return withUser(uid, async (c) => (await c.query<{ id: string }>(
+    "SELECT api_admin_create_user($1,$2,$3,$4::role_code,$5,$6,$7,$8,$9) AS id",
+    [
+      input.username.trim().toLowerCase(),
+      hashPassword(input.password),
+      input.nama.trim(),
+      input.role,
+      input.kecamatanId ?? null,
+      nikEnc,
+      nikH,
+      nikLast4,
+      input.kelurahanId ?? null,
+    ],
+  )).rows[0].id);
+}
+
+export const adminUpdateUser = (
+  uid: string,
+  userId: string,
+  input: { nama: string; role: string; kecamatanId?: number | null; aktif: boolean; newPassword?: string | null },
+) =>
+  withUser(uid, (c) => c.query(
+    "SELECT api_admin_update_user($1,$2,$3::role_code,$4,$5,$6)",
+    [
+      userId,
+      input.nama.trim(),
+      input.role,
+      input.kecamatanId ?? null,
+      input.aktif,
+      input.newPassword?.trim() ? hashPassword(input.newPassword.trim()) : null,
+    ],
+  ));
+
+export const adminDeleteUser = (uid: string, userId: string) =>
+  withUser(uid, (c) => c.query("SELECT api_admin_delete_user($1)", [userId]));
+
+export const adminManipulatePengajuan = (
+  uid: string,
+  id: string,
+  input: { status: string; nilaiDiajukan: number; nilaiDisetujui: number | null; alasan: string; catatanTolak?: string | null },
+) =>
+  withUser(uid, (c) => c.query(
+    "SELECT api_admin_manipulate_pengajuan($1,$2::status_pengajuan,$3,$4,$5,$6)",
+    [id, input.status, input.nilaiDiajukan, input.nilaiDisetujui, input.alasan.trim(), input.catatanTolak ?? null],
+  ));
+
+export const adminDeletePengajuan = (uid: string, id: string) =>
+  withUser(uid, (c) => c.query("SELECT api_admin_delete_pengajuan($1)", [id]));
+
+export const adminDeleteAllData = (uid: string) =>
+  withUser(uid, async (c) => (await c.query<{ res: { pengajuan: number; warga: number; users: number } }>(
+    "SELECT api_admin_delete_all_data() AS res",
+  )).rows[0].res);
+
+export async function adminAutoGenerateDemo(uid: string, count: number) {
+  const demoPw = process.env.DEMO_PASSWORD ?? "Demo@Bansos2026";
+  const pwHash = hashPassword(demoPw);
+  const [kecs, kels, progs] = await Promise.all([listKecamatanPublic(), listKelurahanPublic(), listProgramPublic()]);
+  const kecMap = Object.fromEntries(kecs.map((k) => [k.nama, k.id]));
+  const kelKlojen = kels.find((k) => k.nama === "Klojen")?.id ?? kels[0]?.id;
+
+  const staffSpecs: [string, string, string, number | null][] = [
+    ["operator_klojen", "Budi Santoso (Operator Klojen)", "KEC_OPERATOR", kecMap.Klojen],
+    ["kasi_klojen", "Ratna Wulandari (Kasi Klojen)", "KEC_KASI", kecMap.Klojen],
+    ["operator_lowokwaru", "Agus Prasetyo (Operator Lowokwaru)", "KEC_OPERATOR", kecMap.Lowokwaru],
+    ["kasi_lowokwaru", "Dewi Lestari (Kasi Lowokwaru)", "KEC_KASI", kecMap.Lowokwaru],
+    ["verifikator_kemensos", "Hendra Wijaya (Verifikator)", "KEMOS_VERIFIKATOR", null],
+    ["approver_kemensos", "Maya Anggraini (Approver 1)", "KEMOS_APPROVER", null],
+    ["approver_kemensos_2", "Rizky Pratama (Approver 2)", "KEMOS_APPROVER", null],
+    ["bendahara_kemensos", "Laras Setiawati (Bendahara)", "KEMOS_BENDAHARA", null],
+  ];
+
+  const wargaNames = [
+    "Siti Rahayu", "Budi Utomo", "Dewi Kartika", "Ahmad Hidayat", "Rina Kusuma",
+    "Hendra Setiawan", "Sri Wahyuni", "Joko Susilo", "Endang Purwati", "Bambang Hartono",
+    "Sumiati", "Darmawan", "Nurul Hidayah", "Supriyadi", "Lilik Setyowati",
+  ];
+  const statuses = ["SUBMITTED", "VERIFIED_KEC", "BATCH_SUBMITTED", "VERIFIED", "APPROVED", "DISBURSED", "RECEIVED"];
+
+  return withUser(uid, async (c) => {
+    const existingUsers = new Set(
+      (await c.query<{ username: string }>("SELECT username FROM api_admin_list_users()")).rows.map((u) => u.username),
+    );
+    let createdUsers = 0;
+
+    for (const [uname, nama, role, kecId] of staffSpecs) {
+      if (!existingUsers.has(uname)) {
+        await c.query("SELECT api_admin_create_user($1,$2,$3,$4::role_code,$5,NULL,NULL,NULL,NULL)", [uname, pwHash, nama, role, kecId]);
+        createdUsers++;
+      }
+    }
+    if (!existingUsers.has("warga_demo") && kelKlojen) {
+      const demoNik = "0000030000000001";
+      try {
+        await c.query("SELECT api_admin_create_user($1,$2,$3,'MASYARAKAT'::role_code,NULL,$4,$5,$6,$7)", [
+          "warga_demo", pwHash, "Siti Rahayu (Warga Demo)", nikEncrypt(demoNik), nikHmac(demoNik), demoNik.slice(-4), kelKlojen,
+        ]);
+        createdUsers++;
+      } catch { /* nik sudah ada */ }
+    }
+
+    const n = Math.min(25, Math.max(1, count));
+    for (let i = 0; i < n; i++) {
+      const kl = kels[(i * 7 + randomBytes(1)[0]) % kels.length];
+      const pr = progs[i % progs.length];
+      const st = statuses[i % statuses.length];
+      const suffix = String(Date.now()).slice(-6) + String(randomBytes(2).readUInt16BE(0)).padStart(5, "0").slice(-4) + String(i % 10);
+      const nik = `35730${String((kl.kecamatan_id % 5) + 1)}${suffix}`.slice(0, 16);
+      const nama = `${wargaNames[i % wargaNames.length]} #${randomBytes(2).toString("hex").toUpperCase()}`;
+      const uname = `warga_gen_${randomBytes(3).toString("hex")}`;
+
+      const uidNew = (await c.query<{ id: string }>(
+        "SELECT api_admin_create_user($1,$2,$3,'MASYARAKAT'::role_code,NULL,$4,$5,$6,$7) AS id",
+        [uname, pwHash, nama, nikEncrypt(nik), nikHmac(nik), nik.slice(-4), kl.id],
+      )).rows[0].id;
+      createdUsers++;
+
+      const wargaRow = (await c.query<{ id: string }>("SELECT id FROM warga WHERE user_id = $1", [uidNew])).rows[0];
+      const baseNilai = Number(pr.nilai_default);
+      const setujui = ["VERIFIED", "APPROVED", "DISBURSED", "RECEIVED"].includes(st) ? baseNilai : null;
+
+      await c.query(
+        "SELECT api_admin_create_pengajuan($1,$2,$3,$4,$5,$6::status_pengajuan,$7,$8)",
+        [
+          wargaRow.id,
+          pr.id,
+          kl.id,
+          `Data simulasi ${pr.kode} (${kl.nama}) hasil generator God Mode.`,
+          baseNilai,
+          st,
+          setujui,
+          uidNew,
+        ],
+      );
+    }
+
+    return { createdUsers, createdPengajuan: n };
+  });
+}
 
 function requireRow(r: { rowCount: number | null }): void {
   if (!r.rowCount) throw new Error("TRANSISI_STATUS_INVALID: data tidak ditemukan atau status sudah berubah");

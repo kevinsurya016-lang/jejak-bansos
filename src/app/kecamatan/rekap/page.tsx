@@ -95,6 +95,7 @@ export default async function KecamatanRekapPage({ searchParams }: { searchParam
                         <td>
                           <Link href={`/pengajuan/${p.id}`} className="font-mono font-bold text-[#E8913C] hover:underline">{p.no_pengajuan}</Link>
                           <br />{p.nama}
+                          <br /><span className="font-mono text-xs text-[#E8913C]">{svc.viewNik(p)}</span>
                           <br /><span className="text-xs text-[#9EA5A8]">{p.kelurahan}</span>
                         </td>
                         <td className="text-[#9EA5A8]">{p.program}</td>

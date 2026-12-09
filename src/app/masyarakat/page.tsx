@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { wargaKonfirmasiTerimaAction } from "@/app/actions";
 import { ActorShell } from "@/components/actor-shell";
 import { Card, Flash, Stat } from "@/components/chrome";
 import { requireRole } from "@/lib/auth";
@@ -46,7 +47,7 @@ export default async function MasyarakatPage({ searchParams }: { searchParams: P
         <Card title="Profil Penerima Terverifikasi" className="mb-6">
           <dl className="grid gap-4 text-sm sm:grid-cols-3">
             <div><dt className="eyebrow text-[#6C7378]">Nama Lengkap</dt><dd className="mt-1 font-bold text-[#EDE7DC]">{warga.nama}</dd></div>
-            <div><dt className="eyebrow text-[#6C7378]">NIK (Tersamarkan)</dt><dd className="mt-1 font-mono text-[#9EA5A8]">{svc.viewNik(warga)}</dd></div>
+            <div><dt className="eyebrow text-[#6C7378]">NIK</dt><dd className="mt-1 font-mono text-[#E8913C]">{svc.viewNik(warga)}</dd></div>
             <div><dt className="eyebrow text-[#6C7378]">Wilayah Domisili</dt><dd className="mt-1 text-[#9EA5A8]">{warga.kelurahan}, Kec. {warga.kecamatan}</dd></div>
           </dl>
         </Card>
@@ -73,7 +74,7 @@ export default async function MasyarakatPage({ searchParams }: { searchParams: P
         ) : (
           <div className="overflow-x-auto">
             <table className="tbl">
-              <thead><tr><th>No. Pengajuan</th><th>Program</th><th className="text-right">Diajukan</th><th className="text-right">Disetujui</th><th>Status</th><th>Tanggal</th></tr></thead>
+              <thead><tr><th>No. Pengajuan</th><th>Program</th><th className="text-right">Diajukan</th><th className="text-right">Disetujui</th><th>Status</th><th>Tanggal / Bukti</th></tr></thead>
               <tbody>
                 {list.map((p) => (
                   <tr key={p.id}>
@@ -87,7 +88,19 @@ export default async function MasyarakatPage({ searchParams }: { searchParams: P
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_TONE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
                       {p.catatan_tolak && <p className="mt-1 text-xs text-rose-300">{p.catatan_tolak}</p>}
                     </td>
-                    <td className="whitespace-nowrap text-xs text-[#9EA5A8]">{tgl(p.created_at)}</td>
+                    <td className="text-xs text-[#9EA5A8]">
+                      <span className="whitespace-nowrap">{tgl(p.created_at)}</span>
+                      {p.status === "DISBURSED" && (
+                        <form action={wargaKonfirmasiTerimaAction} className="mt-2 space-y-1.5 rounded border border-[#E8913C]/50 bg-[#0A0C0E] p-2">
+                          <input type="hidden" name="id" value={p.id} />
+                          <input type="hidden" name="back" value="/masyarakat" />
+                          <p className="eyebrow text-[#E8913C]">Konfirmasi Terima + Bukti</p>
+                          <input name="bukti" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required className="py-1 text-[11px]" />
+                          <input name="catatan" placeholder="Catatan penerimaan…" className="py-1 text-[11px]" />
+                          <button className="btn btn-ok w-full py-1">Approve Sudah Diterima</button>
+                        </form>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

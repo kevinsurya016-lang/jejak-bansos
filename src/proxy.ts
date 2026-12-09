@@ -4,8 +4,14 @@ import { NextResponse, type NextRequest } from "next/server";
 // yang sebenarnya dilakukan ulang di setiap halaman/aksi (requireRole).
 export function proxy(req: NextRequest) {
   if (!req.cookies.get("jb_session")?.value) {
-    const url = new URL("/login", req.url);
-    url.searchParams.set("next", req.nextUrl.pathname);
+    const p = req.nextUrl.pathname;
+    const target = p.startsWith("/admin")
+      ? "/admin-login"
+      : p.startsWith("/masyarakat")
+        ? "/warga"
+        : "/pejabat";
+    const url = new URL(target, req.url);
+    url.searchParams.set("next", p);
     return NextResponse.redirect(url);
   }
   return NextResponse.next();
@@ -17,7 +23,8 @@ export const config = {
     "/kecamatan/:path*",
     "/kemensos/:path*",
     "/komdigi/:path*",
-    "/keamanan/:path*",
+    "/admin/:path*",
+    "/pengawas/:path*",
     "/pengajuan/:path*",
   ],
 };

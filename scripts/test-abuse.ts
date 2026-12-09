@@ -221,13 +221,13 @@ async function main() {
     return Number((await c.query("SELECT fn_threshold() AS t")).rows[0].t);
   }, (r) => r === 15000000 || "threshold " + r);
 
-  await expectOk("51 Event autentikasi (gagal & sukses) menulis ke hash-chain audit tanpa memutus rantai", "auditor_komdigi", async (c) => {
+  await expectOk("51 Event autentikasi (gagal & sukses) menulis ke hash-chain audit tanpa memutus rantai", "admin_komdigi", async (c) => {
     await c.query("SELECT api_auth_fail($1, 'admin_komdigi', 5, 15, '127.0.0.1')", [uid.admin_komdigi]);
     await c.query("SELECT api_auth_success($1, $2, 8, 'FULL', '127.0.0.1', 'test-agent')", [uid.admin_komdigi, "tok_" + Math.random()]);
     return (await c.query("SELECT * FROM fn_verify_audit_chain()")).rows[0];
   }, (r) => (r as { ok: boolean }).ok || "rantai rusak pasca event auth");
 
-  await expectOk("52 Verifikasi cepat/checkpoint & rekonsiliasi total_disalurkan == sum(per_program)", "auditor_komdigi", async (c) => {
+  await expectOk("52 Verifikasi cepat/checkpoint & rekonsiliasi total_disalurkan == sum(per_program)", "admin_komdigi", async (c) => {
     const cp = (await c.query("SELECT * FROM fn_checkpoint_audit_chain()")).rows[0] as { ok: boolean };
     const fast = (await c.query("SELECT * FROM fn_verify_audit_chain_fast()")).rows[0] as { ok: boolean };
     const stats = (await c.query("SELECT api_stats_public() AS s")).rows[0].s as { total_disalurkan: number; per_program: { nilai_disalurkan: number }[] };

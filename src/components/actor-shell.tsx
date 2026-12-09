@@ -22,8 +22,14 @@ export function navItemsForRole(role: string): SidebarItem[] {
         { href: "/kecamatan", label: "Antrean Wilayah", shortLabel: "Antrean", exact: true },
         { href: "/kecamatan/rekap", label: "Kirim Rekap (4-Mata)", shortLabel: "Rekap" },
         { href: "/kecamatan/reversal", label: "Pengajuan Reversal", shortLabel: "Reversal" },
+        { href: "/pengawas", label: "Catatan Pengawas", shortLabel: "Pengawas" },
       ];
     case "KEMOS_VERIFIKATOR":
+      return [
+        { href: "/kemensos", label: "Antrean Pengajuan", shortLabel: "Antrean", exact: true },
+        { href: "/kemensos/sp2d", label: "Riwayat Penyaluran SP2D", shortLabel: "SP2D" },
+        { href: "/pengawas", label: "Catatan Pengawas", shortLabel: "Pengawas" },
+      ];
     case "KEMOS_BENDAHARA":
       return [
         { href: "/kemensos", label: "Antrean Pengajuan", shortLabel: "Antrean", exact: true },
@@ -34,15 +40,16 @@ export function navItemsForRole(role: string): SidebarItem[] {
         { href: "/kemensos", label: "Antrean Persetujuan", shortLabel: "Antrean", exact: true },
         { href: "/kemensos/sp2d", label: "Riwayat Penyaluran SP2D", shortLabel: "SP2D" },
         { href: "/kemensos/reversal", label: "Reversal 2-Approver", shortLabel: "Reversal" },
+        { href: "/pengawas", label: "Catatan Pengawas", shortLabel: "Pengawas" },
       ];
-    case "KOMDIGI_AUDITOR":
     case "KOMDIGI_ADMIN":
       return [
-        { href: "/komdigi", label: "Ringkasan & Grafik", shortLabel: "Ringkasan", exact: true },
-        { href: "/komdigi/anomali", label: "Peringatan Anomali", shortLabel: "Anomali" },
-        { href: "/komdigi/audit", label: "Jejak Audit Hash-Chain", shortLabel: "Audit" },
+        { href: "/admin", label: "God Mode Admin", shortLabel: "Admin", exact: true },
+        { href: "/pengawas", label: "Catatan Pengawas", shortLabel: "Pengawas" },
+        { href: "/komdigi/audit", label: "Jejak Audit SHA-256", shortLabel: "Audit" },
         { href: "/komdigi/konfigurasi", label: "Konfigurasi 4-Mata", shortLabel: "Config" },
         { href: "/komdigi/reversal", label: "Reversal 2-Approver", shortLabel: "Reversal" },
+        { href: "/komdigi", label: "Ringkasan & Grafik", shortLabel: "Grafik", exact: true },
       ];
     default:
       return [];
@@ -71,10 +78,7 @@ export function ActorShell({
     badge: navBadges?.[it.href],
   }));
 
-  const dockItems: SidebarItem[] = [
-    ...items.slice(0, 3),
-    { href: "/keamanan", label: "Keamanan & MFA", shortLabel: "Keamanan" },
-  ];
+  const dockItems: SidebarItem[] = items.slice(0, 4);
 
   return (
     <>
@@ -91,14 +95,9 @@ export function ActorShell({
               </div>
               <SidebarNav items={items} />
               <div className="mt-3.5 border-t border-[rgba(237,231,220,0.13)] pt-3">
-                <SidebarNav
-                  items={[
-                    { href: "/keamanan", label: session.mfaEnabled ? "Keamanan & MFA (Aktif)" : "Keamanan & MFA" },
-                  ]}
-                />
                 <Link
                   href="/transparansi"
-                  className="eyebrow mt-2 block px-3 py-1.5 text-[#6C7378] transition hover:text-[#E8913C]"
+                  className="eyebrow mt-1 block px-3 py-1.5 text-[#6C7378] transition hover:text-[#E8913C]"
                 >
                   Transparansi Publik ↗
                 </Link>
